@@ -1,5 +1,34 @@
 #!/bin/sh
 
+# 確保 GUI Git 工具（VSCode、SourceTree、GitHub Desktop 等）在 Windows 下也找得到 npm。
+# 這些工具的 sh.exe 子環境不會繼承使用者 PATH，必須在 hook 內補上常見的 Node 安裝路徑。
+if ! command -v npm >/dev/null 2>&1; then
+  for candidate in \
+    "/c/nvm4w/nodejs" \
+    "/c/Program Files/nodejs" \
+    "$LOCALAPPDATA/Programs/nodejs" \
+    "$APPDATA/npm" \
+    "$HOME/scoop/apps/nodejs/current" \
+    "$HOME/.volta/bin"; do
+    if [ -x "$candidate/npm" ] || [ -x "$candidate/npm.cmd" ]; then
+      PATH="$candidate:$PATH"
+      export PATH
+      break
+    fi
+  done
+  # npm 在 Windows 下需要 cmd.exe；確保 System32 在 PATH 內
+  case ":$PATH:" in
+    *":/c/Windows/System32:"*) ;;
+    *) PATH="/c/Windows/System32:$PATH"; export PATH ;;
+  esac
+fi
+
+if ! command -v npm >/dev/null 2>&1; then
+  echo "✗ pre-commit: 找不到 npm。請確認 Node 已安裝且 PATH 設定正確。"
+  echo "  目前 PATH=$PATH"
+  exit 1
+fi
+
 echo "Running lint and tests in parallel..."
 
 LINT_OUT=$(mktemp)
