@@ -1,0 +1,90 @@
+schema: spec-driven
+
+context: |
+  ## Project
+  A "Build with AI" course playground combining (1) reusable Agent Skills mirrored
+  across multiple AI-tool directories (.agent/, .claude/, .codex/, .cursor/, .factory/,
+  .gemini/, .github/, .opencode/) and (2) a self-contained Vehicle Management MVP at
+  `apps/web/`. The two codebases share the repo but NOT tooling — root has Node.js
+  skill examples (Jest + ESLint v9 flat config), `apps/web/` has its own lockfile,
+  lint, and test setup. Always `cd apps/web` before running its commands.
+
+  ## Tech stack — apps/web (the active product surface)
+  - Framework: React 18 + Vite + TypeScript (strict)
+  - UI: Tailwind CSS v3 + shadcn/ui (manually copied components, NOT via shadcn CLI)
+        + Magic UI (e.g., NumberTicker)
+  - Routing: react-router-dom v6 with `createBrowserRouter`
+  - Server state: TanStack Query v5 (staleTime 30s, retry 1)
+  - Auth/local state: Zustand with `persist` (localStorage key: `vms-auth`)
+  - Forms: react-hook-form + zod via @hookform/resolvers
+  - HTTP: axios (Bearer token auto-injected; 401 → clearSession + redirect)
+  - Charts: recharts
+  - Mock API: MSW v2 (browser worker in dev, node server in vitest)
+  - Tests: vitest + @testing-library/react + jsdom
+  - Path alias: `@/*` → `apps/web/src/*`
+
+  ## Tech stack — root
+  - Node.js >=20, ESM modules, Jest with --experimental-vm-modules
+  - ESLint v9 flat config (eslint.config.js); pre-commit runs root lint+test in parallel
+  - NOTE: pre-commit hook does NOT cover `apps/web/` — that project's checks must run manually
+
+  ## Domain
+  Vehicle Management MVP: vehicles + employees with admin/user roles. Mock-only
+  backend (MSW + in-memory db); no real persistence — refresh resets seed data.
+  Demo accounts are hardcoded: `admin/admin123` (full access),
+  `user/user123` (no employee management).
+
+  ## Architectural invariants (do not break in isolation)
+  - `apps/web/src/schemas/index.ts` (zod) is consumed by BOTH react-hook-form
+    resolvers AND MSW handlers. It is the single source of truth for validation —
+    do not fork it between client and mock server.
+  - Auth is enforced at THREE layers and all three must agree on every change:
+    1. Route layer: `ProtectedRoute` + `RoleGuard`
+    2. HTTP layer: `lib/api.ts` interceptor (Bearer token + 401 handling)
+    3. Mock handler layer: `mocks/auth.ts` `authenticate(headers, requiredRole?)`
+  - Deleting an employee cascades to `db.vehicles` and sets
+    `assignedEmployeeId = null`. The `DeleteEmployeeDialog` warning text and the
+    handler logic depend on each other.
+  - MSW only starts in dev mode; production preview without `VITE_USE_MOCK=true`
+    will 404 on `/api/*`. Mention this when proposing prod-deployment work.
+
+  ## Conventions
+  - Commits: conventional commits with Chinese subject lines
+    (e.g., `feat(echo): 新增 echo skill 與對應測試`,
+    `chore(husky): 改善 pre-commit hook`). Scope is a directory or feature.
+  - Branches: kebab-case (driven by `git-branch-name` skill).
+  - PRs: produced by `git-pr-description` skill — Title <70 chars, Description
+    has Summary + Test plan sections.
+  - User-facing copy: Traditional Chinese (zh-Hant). Code identifiers stay English.
+  - Skills are MIRRORED across 8 agent-tool directories. When changing a skill,
+    update every mirror — there is no canonical copy.
+
+  ## Workflow expectation
+  Feature work flows through OpenSpec: a new change with proposal → design (if
+  cross-cutting) → spec deltas → tasks, then implement, then `openspec archive`
+  to sync deltas into `openspec/specs/`. Existing capabilities to delta against:
+  `auth`, `dashboard`, `vehicle-management`, `employee-management`, `mock-api`.
+
+rules:
+  proposal:
+    - 'Capabilities section MUST use kebab-case names matching existing specs/ folders when modifying; new ones become specs/<name>/spec.md.'
+    - 'Always declare in Impact whether the change touches `apps/web/` (frontend), root (skills/tooling), or both — they have different tooling.'
+    - 'For UI/UX changes, mention which of the three auth layers (route, http, handler) is affected, even if "none".'
+
+  design:
+    - 'Only create design.md when the change is cross-cutting, introduces a new dependency, or has security/migration complexity. Otherwise skip it — the schema permits.'
+    - 'For any change touching validation, state how `schemas/index.ts` is shared between RHF and MSW handlers and whether that contract changes.'
+    - 'Include a "Non-Goals" subsection so the MVP scope stays disciplined.'
+
+  specs:
+    - 'Scenarios MUST use exactly four hashtags: `#### Scenario:`. Bullets or three hashtags fail silently at archive time.'
+    - 'Use SHALL / MUST for normative statements; avoid should/may.'
+    - 'MODIFIED Requirements MUST include the full updated requirement block (header + every scenario), not just the changed lines — partial content is lost at archive.'
+    - 'Requirement and scenario text may be in Traditional Chinese to match user-facing copy; keep API endpoint paths, status codes, and field names in English.'
+
+  tasks:
+    - 'Use `- [ ] X.Y description` checkbox format. The CLI parses this exactly; bullets without checkboxes are not tracked.'
+    - 'Group tasks by phase (## 1. Setup, ## 2. <feature>, ...). Order by dependency.'
+    - 'Each task should be completable in one focused session (≈ <2h).'
+    - 'For apps/web tasks, prefix file paths with `apps/web/` so reviewers know which project is touched.'
+    - 'Final task group SHOULD include `openspec validate <change>` and `openspec archive <change>` as the closing steps.'
